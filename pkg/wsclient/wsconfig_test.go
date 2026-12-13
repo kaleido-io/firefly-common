@@ -124,3 +124,28 @@ func TestWSConfigTLSGenerationFail(t *testing.T) {
 	_, err := GenerateConfig(ctx, utConf)
 	assert.Regexp(t, "FF00153", err)
 }
+
+func TestWSDomainDenylistBlocksConnect(t *testing.T) {
+	resetConf()
+	utConf.SubSection("net").Set(ffnet.NetDomainDenylist, []string{"internal.example"})
+	utConf.Set(ffresty.HTTPConfigURL, "http://db.internal.example:12345")
+	utConf.Set(WSConfigKeyInitialConnectAttempts, 1)
+
+	ctx := context.Background()
+	wsConfig, err := GenerateConfig(ctx, utConf)
+	require.NoError(t, err)
+	wsc, err := New(ctx, wsConfig, nil, nil)
+	require.NoError(t, err)
+	defer wsc.Close()
+
+	err = wsc.Connect()
+	assert.Regexp(t, "FF00263", err)
+}
+
+func TestWSDomainDenylistInvalidEntry(t *testing.T) {
+	resetConf()
+	utConf.SubSection("net").Set(ffnet.NetDomainDenylist, []string{"*"})
+
+	_, err := GenerateConfig(context.Background(), utConf)
+	assert.Regexp(t, "FF00262", err)
+}

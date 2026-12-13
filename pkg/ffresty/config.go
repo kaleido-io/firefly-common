@@ -180,6 +180,11 @@ func GenerateConfig(ctx context.Context, conf config.Section) (*Config, error) {
 		return nil, err
 	}
 	ffrestyConfig.DialControl = dialControl
+	netGuard, err := ffnet.NewGuard(ctx, netCfg)
+	if err != nil {
+		return nil, err
+	}
+	ffrestyConfig.NetGuard = netGuard
 
 	return ffrestyConfig, nil
 }

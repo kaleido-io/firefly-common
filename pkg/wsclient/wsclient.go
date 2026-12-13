@@ -62,6 +62,9 @@ type WSConfig struct {
 	// underlying TCP connection. Built by GenerateConfig from the net config; cannot be set in
 	// JSON. Left nil for hand-built configs, in which case the default net dialer is used.
 	NetDialer *net.Dialer `json:"-"`
+	// NetDialContext applies the host name rules of the net config. Built by GenerateConfig.
+	// When set, it is used in place of NetDialer.DialContext. Proxies are not supported.
+	NetDialContext func(ctx context.Context, network, address string) (net.Conn, error) `json:"-"`
 	// ConnectionCycleInterval when non-zero enables proactive replacement of the connection
 	// on this interval - the new connection is fully established (including afterConnect)
 	// before sends switch over and the old connection is quiesced and closed.
@@ -189,7 +192,9 @@ func NewWithConfig(ctx context.Context, config *WSConfig) (WSClient, error) {
 	}
 	// Route the TCP connection through the configured dialer so the custom DNS resolver and
 	// SSRF egress guard apply (TLS is still layered on top by gorilla via TLSClientConfig).
-	if config.NetDialer != nil {
+	if config.NetDialContext != nil {
+		wsDialer.NetDialContext = config.NetDialContext
+	} else if config.NetDialer != nil {
 		wsDialer.NetDialContext = config.NetDialer.DialContext
 	}
 

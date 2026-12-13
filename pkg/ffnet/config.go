@@ -28,6 +28,12 @@ const (
 	// core SSRF mitigation. It is empty by default. Callers should
 	// compose an appropriate denylist depending on the client's use case.
 	NetCIDRDenylist = "cidrDenylist"
+	// NetDomainDenylist lists domains that outbound connections cannot use.
+	// "example.com" blocks the domain and all its subdomains. "*.example.com" blocks only the subdomains.
+	NetDomainDenylist = "domainDenylist"
+	// NetDisableSearchDomains resolves each host name as a fully qualified name.
+	// DNS search domains do not apply. Always on when a domain denylist is set.
+	NetDisableSearchDomains = "disableSearchDomains"
 )
 
 // Config is the outbound-dialer configuration.
@@ -35,14 +41,22 @@ type Config struct {
 	// CIDRDenylist is the set of CIDR ranges to block outbound connections to. Empty means no
 	// restriction.
 	CIDRDenylist []string
+	// DomainDenylist is the set of domains to block. Empty means no restriction.
+	DomainDenylist []string
+	// DisableSearchDomains resolves host names as fully qualified names.
+	DisableSearchDomains bool
 }
 
 func InitConfig(conf config.Section) {
 	conf.AddKnownKey(NetCIDRDenylist)
+	conf.AddKnownKey(NetDomainDenylist)
+	conf.AddKnownKey(NetDisableSearchDomains, false)
 }
 
 func GenerateConfig(conf config.Section) (*Config, error) {
 	cfg := &Config{}
 	cfg.CIDRDenylist = conf.GetStringSlice(NetCIDRDenylist)
+	cfg.DomainDenylist = conf.GetStringSlice(NetDomainDenylist)
+	cfg.DisableSearchDomains = conf.GetBool(NetDisableSearchDomains)
 	return cfg, nil
 }

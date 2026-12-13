@@ -125,16 +125,23 @@ func GenerateConfig(ctx context.Context, conf config.Section) (*WSConfig, error)
 	// Build the underlying TCP dialer with the custom DNS resolver and SSRF egress guard,
 	// from the same "net" subsection that ffresty.InitConfig set up on this config tree.
 	var netDialer *net.Dialer
+	var netGuard *ffnet.Guard
 	resolver := ffdns.NewResolver(conf.SubSection("dns"))
 	netCfg, err := ffnet.GenerateConfig(conf.SubSection("net"))
 	if err == nil {
 		netDialer, err = ffnet.NewDialer(ctx, netCfg, resolver)
+	}
+	if err == nil {
+		netGuard, err = ffnet.NewGuard(ctx, netCfg)
 	}
 	if err != nil {
 		return nil, err
 	}
 	netDialer.Timeout = wsConfig.ConnectionTimeout
 	wsConfig.NetDialer = netDialer
+	if netGuard != nil {
+		wsConfig.NetDialContext = netGuard.WrapDialContext(netDialer.DialContext)
+	}
 
 	return wsConfig, nil
 }

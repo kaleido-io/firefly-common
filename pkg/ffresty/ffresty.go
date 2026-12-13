@@ -34,6 +34,7 @@ import (
 	"github.com/go-resty/resty/v2"
 	"github.com/hyperledger-firefly/common/pkg/config"
 	"github.com/hyperledger-firefly/common/pkg/ffapi"
+	"github.com/hyperledger-firefly/common/pkg/ffnet"
 	"github.com/hyperledger-firefly/common/pkg/fftypes"
 	"github.com/hyperledger-firefly/common/pkg/i18n"
 	"github.com/hyperledger-firefly/common/pkg/log"
@@ -96,6 +97,7 @@ type HTTPConfig struct {
 	TLSClientConfig               *tls.Config                                            `json:"-"` // should be built from separate TLSConfig using fftls utils
 	Resolver                      *net.Resolver                                          `json:"-"` // programmatic DNS resolver override; takes precedence over DNSServers
 	DialControl                   func(network, address string, c syscall.RawConn) error `json:"-"` // SSRF CIDR-denylist guard applied to the dialer; built from the dns config via ffdns
+	NetGuard                      *ffnet.Guard                                           `json:"-"` // host name rules from the net config; not applied to HTTPCustomClient
 	OnCheckRetry                  func(res *resty.Response, err error) bool              `json:"-"` // response could be nil on err
 	OnBeforeRequest               func(req *resty.Request) error                         `json:"-"` // called before each request, even retry
 }
@@ -210,6 +212,7 @@ func NewWithConfig(ctx context.Context, ffrestyConfig Config) (client *resty.Cli
 		}
 	}
 
+	var httpTransport *http.Transport // set only when this function builds the transport
 	if client == nil {
 
 		dialer := &net.Dialer{
@@ -226,9 +229,9 @@ func NewWithConfig(ctx context.Context, ffrestyConfig Config) (client *resty.Cli
 			dialer.Control = ffrestyConfig.DialControl
 		}
 
-		httpTransport := &http.Transport{
+		httpTransport = &http.Transport{
 			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           dialer.DialContext,
+			DialContext:           ffrestyConfig.NetGuard.WrapDialContext(dialer.DialContext), // nil guard: dialer unchanged
 			ForceAttemptHTTP2:     true,
 			MaxIdleConns:          ffrestyConfig.HTTPMaxIdleConns,
 			MaxConnsPerHost:       ffrestyConfig.HTTPMaxConnsPerHost,
@@ -260,6 +263,11 @@ func NewWithConfig(ctx context.Context, ffrestyConfig Config) (client *resty.Cli
 
 	if ffrestyConfig.ProxyURL != "" {
 		client.SetProxy(ffrestyConfig.ProxyURL)
+	}
+	if httpTransport != nil && ffrestyConfig.NetGuard != nil {
+		// Wrap after SetProxy, so the rules apply to the target host with and without a proxy.
+		// A later call to client.SetProxy or client.RemoveProxy removes the rules from the proxy path.
+		httpTransport.Proxy = ffrestyConfig.NetGuard.WrapProxy(httpTransport.Proxy)
 	}
 
 	client.SetTimeout(time.Duration(ffrestyConfig.HTTPRequestTimeout))

@@ -846,7 +846,7 @@ func TestDialControlBlocksLoopbackWhenConfigured(t *testing.T) {
 	c, err := New(context.Background(), utConf)
 	require.NoError(t, err)
 	_, err = c.R().Get("/")
-	assert.Regexp(t, "FF00261", err)
+	assert.Regexp(t, "FF00263", err) // the guard replaces FF00261, which shows the resolved IP
 }
 
 func TestGenerateConfigDNSResolver(t *testing.T) {
